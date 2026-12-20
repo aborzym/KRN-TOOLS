@@ -116,3 +116,44 @@ def test_repairs_hidden_tie_through_three_measures(pitch, last):
     assert len(repairs) == 2
     assert not warnings
     assert document.to_text() == source
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "expected_start", "expected_end", "count"),
+    [
+        ("[4C", "4D]yy", "4C", "4Dyy", 1),
+        ("[4C", "4C]yy", "[4C", "4C]yy", 0),
+        ("[4C", "[4D]yy", "4C", "[4Dyy", 1),
+        (
+            "[4C [4E",
+            "4E]yy 4D]yy",
+            "4C 4E",
+            "4Eyy 4Dyy",
+            1,
+        ),
+        (
+            "[4C [4E",
+            "4E]yy 4C]yy",
+            "[4C [4E",
+            "4E]yy 4C]yy",
+            0,
+        ),
+        (
+            "[4C [4E",
+            "4D]yy",
+            "4C 4E",
+            "4Dyy",
+            1,
+        ),
+    ],
+)
+def test_visible_to_hidden_cross_bar_ties(start, end, expected_start, expected_end, count):
+    source = f"**kern\n=1\n{start}\n.\n! komentarz\n=2\n{end}\n*-\n"
+    document = HumdrumDocument.from_text(source)
+
+    result, repairs, _ = repair_hidden_ties(document)
+
+    expected = f"**kern\n=1\n{expected_start}\n.\n! komentarz\n=2\n{expected_end}\n*-\n"
+    assert result.to_text() == expected
+    assert len(repairs) == count
+    assert document.to_text() == source

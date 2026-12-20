@@ -130,7 +130,18 @@ def repair_hidden_ties(
                         "yy" in notes[index] for index in unmatched_ends
                     )
 
-                    unambiguous = len(unmatched_starts) == len(unmatched_ends) and left_hidden
+                    left_pitches = [_pitch(old_notes[index]) for index in unmatched_starts]
+                    right_pitches = [_pitch(notes[index]) for index in unmatched_ends]
+                    visible_to_hidden = (
+                        all("yy" not in old_notes[index] for index in unmatched_starts)
+                        and all("yy" in notes[index] for index in unmatched_ends)
+                        and all(pitch is not None for pitch in left_pitches)
+                        and all(pitch is not None for pitch in right_pitches)
+                        and sorted(left_pitches) != sorted(right_pitches)
+                    )
+                    unambiguous = (
+                        len(unmatched_starts) == len(unmatched_ends) and left_hidden
+                    ) or visible_to_hidden
                     simple_markers = all(
                         old_notes[index].count("_") <= 1 for index in unmatched_starts
                     ) and all(notes[index].count("_") <= 1 for index in unmatched_ends)
@@ -192,7 +203,7 @@ def repair_hidden_ties(
                 if "in" in directions:
                     note = _remove_link(note, outgoing=False)
 
-            if "yy" not in note:
+            if "in" in directions and "yy" not in note:
                 note += "yy"
 
             return note
