@@ -82,12 +82,29 @@ def add_signature(
     if action not in {"add", "replace"}:
         raise ValueError("Nieznana operacja podpisu.")
     existing = existing_signatures(document, workflow)
+    normalized_name = " ".join(name.split()).casefold()
+    own_signatures = [
+        signature
+        for signature in existing
+        if signature.author_line is not None
+        and " ".join(document.lines[signature.author_line].partition(":")[2].split()).casefold()
+        == normalized_name
+    ]
+
+    if own_signatures and (action == "add" or selected not in own_signatures):
+        raise ValueError(
+            "Podpis tego workflow z Twoim imieniem i nazwiskiem już istnieje. "
+            "Wybierz go i użyj operacji „Zamień” albo anuluj."
+        )
+
     if (existing and selected not in existing) or (
         selected is not None and selected not in existing
     ):
         raise ValueError("Wskaż istniejący podpis.")
+
     if action == "replace" and selected is None:
         raise ValueError("Wskaż podpis do zamiany.")
+
     pair = signature_lines(workflow, name)
     lines = document.lines.copy()
     if selected is not None:

@@ -83,6 +83,7 @@ class SignatureDialog(QDialog):
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(
             bool(name.strip()) and not any(c in name for c in "\r\n\t")
         )
+        self.sync_own_signature()
 
     def update_existing(self):
         self.existing.clear()
@@ -92,8 +93,35 @@ class SignatureDialog(QDialog):
                 label += " (podpis niekompletny)"
             self.existing.addItem(label, signature)
         self.existing_panel.setVisible(self.existing.count() > 0)
+        self.action.setEnabled(True)
         self.action.setCurrentIndex(0)
+        self.sync_own_signature()
         self.update_preview()
+
+    def sync_own_signature(self):
+        normalized_name = " ".join(self.name.text().split()).casefold()
+        matching_indices = []
+
+        for index in range(self.existing.count()):
+            signature = self.existing.itemData(index)
+            if signature.author_line is None:
+                continue
+
+            author = self.document.lines[signature.author_line].partition(":")[2]
+            if " ".join(author.split()).casefold() == normalized_name:
+                matching_indices.append(index)
+
+        if matching_indices:
+            if self.existing.currentIndex() not in matching_indices:
+                self.existing.setCurrentIndex(matching_indices[0])
+            self.action.setCurrentIndex(self.action.findData("replace"))
+            self.action.setEnabled(False)
+            self.action.setToolTip("Twój podpis już istnieje. Możesz go zamienić lub anulować.")
+        else:
+            if not self.action.isEnabled():
+                self.action.setCurrentIndex(self.action.findData("add"))
+            self.action.setEnabled(True)
+            self.action.setToolTip("")
 
     def update_preview(self):
         selected = self.existing.currentData()

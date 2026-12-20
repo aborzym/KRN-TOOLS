@@ -92,3 +92,58 @@ def test_date_is_read_at_confirmation(monkeypatch):
 def test_invalid_name(name):
     with pytest.raises(ValueError):
         add_signature(doc(), "xml", name)
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+@pytest.mark.parametrize("name", ["Andrzej Borzym", "  ANDRZEJ   BORZYM  "])
+def test_blocks_adding_same_author_again(workflow, name):
+    spec = WORKFLOWS[workflow]
+    source = f"!!!{spec.author}: Andrzej Borzym\n!!!{spec.dated}: 2000-01-01\n**kern\n*-\n"
+    document = HumdrumDocument.from_text(source)
+    selected = existing_signatures(document, workflow)[0]
+
+    with pytest.raises(ValueError, match="już istnieje"):
+        add_signature(document, workflow, name, selected=selected, action="add")
+
+    assert document.to_text() == source
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_replaces_own_signature_without_duplicate(workflow):
+    spec = WORKFLOWS[workflow]
+    source = (
+        f"!!!{spec.author}: Andrzej Borzym\n"
+        "!!!ONB: Zachowaj tę informację\n"
+        f"!!!{spec.dated}: 2000-01-01\n"
+        "**kern\n*-\n"
+    )
+    document = HumdrumDocument.from_text(source)
+    selected = existing_signatures(document, workflow)[0]
+
+    result = add_signature(
+        document, workflow, "Andrzej Borzym", selected=selected, action="replace"
+    )
+
+    assert result.to_text() == source.replace("2000-01-01", date.today().isoformat())  # noqa: DTZ011
+    assert len(existing_signatures(result, workflow)) == 1
+    assert document.to_text() == source
+
+
+@pytest.mark.parametrize("workflow", WORKFLOWS)
+def test_can_append_signature_of_different_author(workflow):
+    spec = WORKFLOWS[workflow]
+    source = f"!!!{spec.author}: Jan Kowalski\n!!!{spec.dated}: 2000-01-01\n**kern\n*-\n"
+    document = HumdrumDocument.from_text(source)
+    selected = existing_signatures(document, workflow)[0]
+
+    result = add_signature(document, workflow, "Andrzej Borzym", selected=selected, action="add")
+
+    expected = (
+        f"!!!{spec.author}: Jan Kowalski\n"
+        f"!!!{spec.dated}: 2000-01-01\n"
+        f"!!!{spec.author}: Andrzej Borzym\n"
+        f"!!!{spec.dated}: {date.today().isoformat()}\n"  # noqa: DTZ011
+        "**kern\n*-\n"
+    )
+    assert result.to_text() == expected
+    assert document.to_text() == source
