@@ -1,0 +1,155 @@
+name: Build macOS DMG
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag istniejącego wydania do zbudowania
+        required: true
+        default: v2.9.4
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: macos-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      BUILD_TAG: ${{ inputs.tag }}
+
+    steps:
+      - name: Pobierz kod wydania
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Przygotuj Python ARM64
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          architecture: arm64
+
+      - name: Sprawdź architekturę i wersję
+        run: |
+          test "$(uname -m)" = arm64
+          python - <<'PY'
+          import os
+          import platform
+          import runpy
+
+          assert platform.machine() == "arm64", "Python nie jest ARM64."
+          version = runpy.run_path("src/spineworks/__init__.py")["__version__"]
+          if os.environ["BUILD_TAG"] != f"v{version}":
+              raise SystemExit("Tag nie odpowiada wersji aplikacji.")
+          PY
+
+      - name: Sprawdź istniejące wydanie
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$BUILD_TAG" --repo "$GITHUB_REPOSITORY"
+
+      - name: Przygotuj środowiska
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip setuptools wheel
+          .venv/bin/python -m pip install -e ".[dev]"
+          python -m venv .venv-build
+          .venv-build/bin/python -m pip install --upgrade pip setuptools wheel
+          .venv-build/bin/python -m pip install pyinstaller -e .
+
+      - name: Uruchom testy i zbuduj DMG
+        run: bash packaging/build-release.sh
+
+      - name: Sprawdź architekturę aplikacji
+        run: |
+          lipo -verify_arch arm64 dist/SPINEWORKS.app/Contents/MacOS/SPINEWORKS
+
+      - name: Zachowaj pakiet i manifest
+        uses: actions/upload-artifact@v6
+        with:
+          name: SPINEWORKS-macos-${{ inputs.tag }}
+          path: |
+            dist/SPINEWORKS-*-macos-arm64.dmg
+            dist/SPINEWORKS-*-macos-arm64.dmg.build.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Zweryfikuj i opublikuj DMG
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .venv-build/bin/python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import runpy
+          import subprocess
+          from pathlib import Path
+
+          repository = os.environ["GITHUB_REPOSITORY"]
+          tag = os.environ["BUILD_TAG"]
+          version = runpy.run_path("src/spineworks/__init__.py")["__version__"]
+          asset = Path(f"dist/SPINEWORKS-{version}-macos-arm64.dmg")
+          manifest = json.loads(
+              Path(str(asset) + ".build.json").read_text(encoding="utf-8")
+          )
+          commit = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"], text=True
+          ).strip()
+          digest = hashlib.sha256(asset.read_bytes()).hexdigest()
+
+          if manifest["commit"] != commit or manifest["sha256"] != digest:
+              raise SystemExit("Pakiet nie odpowiada manifestowi — przerwano.")
+
+          endpoint = f"repos/{repository}/releases/tags/{tag}"
+
+          def read_release():
+              return json.loads(
+                  subprocess.check_output(["gh", "api", endpoint], text=True)
+              )
+
+          release = read_release()
+          if release["draft"]:
+              raise SystemExit("Wydanie jest szkicem — przerwano.")
+          if any(item["name"] == asset.name for item in release["assets"]):
+              raise SystemExit("DMG już istnieje — nie zostanie nadpisany.")
+
+          subprocess.run(
+              ["gh", "release", "upload", tag, str(asset), "--repo", repository],
+              check=True,
+          )
+
+          release = read_release()
+          remote = next(
+              (item for item in release["assets"] if item["name"] == asset.name),
+              None,
+          )
+          if (
+              remote is None
+              or remote.get("state") != "uploaded"
+              or remote.get("size") != asset.stat().st_size
+              or remote.get("digest") != f"sha256:{digest}"
+          ):
+              raise SystemExit("Nie potwierdzono zgodności DMG na GitHub.")
+
+          print("GOTOWE: macOS ARM64 — publikacja zweryfikowana.")
+          print(release["html_url"])
+          PY
+
+      - name: Zachowaj log budowania
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: build-log-macos-${{ inputs.tag }}
+          path: dist/build-*-macos-arm64.log
+          if-no-files-found: ignore
+          retention-days: 14
