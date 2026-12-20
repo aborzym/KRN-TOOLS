@@ -937,24 +937,42 @@ class HumdrumDocument:
         if self.header.staff_line is not None:
             initial_staffs = self.fields(self.header.staff_line)
         else:
-            initial_staffs = [""] * len(initial_types)
+            initial_staffs = ["*"] * len(initial_types)
+
+        if self.header.part_line is not None:
+            initial_parts = self.fields(self.header.part_line)
+        else:
+            initial_parts = ["*"] * len(initial_types)
 
         active_spines: list[tuple[str, bool]] = []
+        nearest_kern: int | None = None
+
         for column, spine_type in enumerate(initial_types):
             hidden = False
 
             if spine_type == "**kern":
+                nearest_kern = column
                 hidden = column in selected_kerns
+
             elif spine_type == "**dynam":
-                staff = initial_staffs[column] if column < len(initial_staffs) else ""
-                related_kerns = {
-                    kern_column
-                    for kern_column, kern_type in enumerate(initial_types)
-                    if kern_type == "**kern"
-                    and staff.startswith("*staff")
-                    and kern_column < len(initial_staffs)
-                    and initial_staffs[kern_column] == staff
-                }
+                staff = initial_staffs[column]
+                part = initial_parts[column]
+
+                if staff.startswith("*staff"):
+                    related_kerns = {
+                        kern_column
+                        for kern_column, kern_type in enumerate(initial_types)
+                        if kern_type == "**kern" and initial_staffs[kern_column] == staff
+                    }
+                elif part.startswith("*part"):
+                    related_kerns = {
+                        kern_column
+                        for kern_column, kern_type in enumerate(initial_types)
+                        if kern_type == "**kern" and initial_parts[kern_column] == part
+                    }
+                else:
+                    related_kerns = {nearest_kern} if nearest_kern is not None else set()
+
                 hidden = bool(related_kerns) and related_kerns <= selected_kerns
 
             active_spines.append((spine_type, hidden))

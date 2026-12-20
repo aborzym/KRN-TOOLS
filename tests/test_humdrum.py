@@ -1512,3 +1512,78 @@ def test_replace_in_whole_file_includes_data_before_first_barline():
         .replace("4dyy", "4dyyyy")
         .replace("4eyy\t4gyy", "4eyyyy\t4gyy")
     )
+
+
+@pytest.mark.parametrize(
+    ("header", "selected", "first_dynamic", "second_dynamic"),
+    [
+        ("", {0}, "fyy", "p"),
+        (
+            "*part2\t*part2\t*part1\t*part1\n",
+            {0},
+            "fyy",
+            "p",
+        ),
+        (
+            "*part1\t*part1\t*part1\t*part1\n",
+            {0},
+            "f",
+            "p",
+        ),
+        (
+            "*part1\t*part1\t*part1\t*part1\n",
+            {0, 2},
+            "fyy",
+            "pyy",
+        ),
+        (
+            "*staff1\t*staff1\t*staff1\t*staff1\n",
+            {0},
+            "f",
+            "p",
+        ),
+        (
+            "*part2\t*part2\t*part1\t*part1\n*staff2\t*staff1\t*staff1\t*staff2\n",
+            {0},
+            "f",
+            "pyy",
+        ),
+        (
+            "*staff2\t*staff99\t*staff1\t*staff1\n",
+            {0},
+            "f",
+            "p",
+        ),
+    ],
+)
+def test_range_dynamics_assignment_and_reveal(header, selected, first_dynamic, second_dynamic):
+    source = (
+        "**kern\t**dynam\t**kern\t**dynam\n"
+        f"{header}"
+        "=1\t=1\t=1\t=1\n"
+        "! komentarz\t!\t!\t!\n"
+        "4c\tf\t4e\tp\n"
+        "=2\t=2\t=2\t=2\n"
+        "4d\tmf\t4f\tpp\n"
+        "*-\t*-\t*-\t*-\n"
+    )
+    document = HumdrumDocument.from_text(source)
+
+    assert document.hide_measure_range(
+        start_measure=1,
+        end_measure=1,
+        kern_columns=selected,
+    )
+
+    first_note = "4cyy" if 0 in selected else "4c"
+    second_note = "4eyy" if 2 in selected else "4e"
+    expected_row = f"{first_note}\t{first_dynamic}\t{second_note}\t{second_dynamic}"
+    assert document.to_text() == source.replace("4c\tf\t4e\tp", expected_row)
+
+    assert document.hide_measure_range(
+        start_measure=1,
+        end_measure=1,
+        kern_columns=selected,
+        reveal=True,
+    )
+    assert document.to_text() == source
