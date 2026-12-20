@@ -71,7 +71,7 @@ jobs:
 
       - name: Sprawdź architekturę aplikacji
         run: |
-          lipo -verify_arch arm64 dist/SPINEWORKS.app/Contents/MacOS/SPINEWORKS
+          lipo dist/SPINEWORKS.app/Contents/MacOS/SPINEWORKS -verify_arch arm64
 
       - name: Zachowaj pakiet i manifest
         uses: actions/upload-artifact@v6
