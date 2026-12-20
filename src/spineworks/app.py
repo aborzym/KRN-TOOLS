@@ -1483,25 +1483,38 @@ class MainWindow(QMainWindow):
             return
 
         count = sum(len(repair.start_notes) for repair in repairs)
-        if document.to_text() != before:
+        changed = document.to_text() != before
+
+        if changed:
             self.undo_texts.append(before)
             self.document = document
             self.undo_action.setEnabled(True)
             self._refresh_table()
             self._update_window_title()
-            message = f"Usunięto błędne ligatury: {count}"
+            message = f"Usunięto połączenia ligatur przez kreskę taktową: {count}"
         else:
-            message = "Nie znaleziono błędnych ligatur ukrytych nut"
+            message = "Nie znaleziono ligatur wymagających usunięcia w ukrytych fragmentach."
 
         self.statusBar().showMessage(message)
 
-        if warnings:
+        if changed or warnings:
             box = QMessageBox(self)
-            box.setWindowTitle("Ligatury wymagające sprawdzenia")
+            box.setWindowTitle("Ligatury — sprawdź ukryte fragmenty")
             box.setIcon(QMessageBox.Icon.Warning)
             box.setText(message)
-            box.setInformativeText(f"Pozostawiono niejednoznaczne przypadki: {len(warnings)}.")
-            box.setDetailedText("\n".join(warnings))
+
+            information = []
+            if changed:
+                information.append(
+                    "Sprawdź ukryte fragmenty na przełomach taktów. "
+                    "Mogły zostać usunięte również prawidłowe ligatury, "
+                    "które trzeba przywrócić ręcznie."
+                )
+            if warnings:
+                information.append(f"Pozostawiono niejednoznaczne przypadki: {len(warnings)}.")
+                box.setDetailedText("\n".join(warnings))
+
+            box.setInformativeText("\n\n".join(information))
             box.exec()
 
     def apply_text_italics(self) -> None:
@@ -2491,6 +2504,21 @@ class MainWindow(QMainWindow):
         dialog = QDialog(self)
         dialog.setWindowTitle("Pauzy wielotaktowe")
         dialog.setMinimumWidth(580)
+        dialog.setStyleSheet("""
+            QCheckBox::indicator:unchecked:enabled,
+            QRadioButton::indicator:unchecked:enabled {
+                width: 12px;
+                height: 12px;
+                border: 1px solid #6f8d7a;
+                background-color: transparent;
+            }
+            QCheckBox::indicator:unchecked:enabled {
+                border-radius: 3px;
+            }
+            QRadioButton::indicator:unchecked:enabled {
+                border-radius: 7px;
+            }
+        """)
         form = QFormLayout(dialog)
 
         mode_widget = QWidget(dialog)
@@ -2525,6 +2553,7 @@ class MainWindow(QMainWindow):
             end_input.setEnabled(not checked)
 
         all_measures_checkbox.toggled.connect(sync_measure_inputs)
+        all_measures_checkbox.setChecked(True)
 
         without_layout_checkbox = QCheckBox("Bez LO:N:vis", dialog)
         layout_only_checkbox = QCheckBox("Tylko dopisz LO:N:vis", dialog)
@@ -2612,6 +2641,8 @@ class MainWindow(QMainWindow):
             all_spines_checkbox.blockSignals(False)
 
         all_spines_checkbox.toggled.connect(select_all_spines)
+        all_spines_checkbox.setChecked(True)
+
         for _, checkbox in spine_checkboxes:
             checkbox.toggled.connect(sync_all_spines)
 
