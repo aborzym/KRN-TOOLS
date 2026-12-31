@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import io
 import os
 import platform
+import runpy
 import shlex
 import shutil
 import subprocess
+import sys
+import tempfile
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 from spineworks import __version__
@@ -414,3 +419,40 @@ def _run_filter(arguments: list[str], source: str, name: str) -> str:
     if not result.stdout.strip():
         raise HumdrumError(f"Filtr {name} nie zwrócił danych.")
     return result.stdout
+
+
+def run_strokes(document: HumdrumDocument) -> HumdrumDocument:
+    """Uruchom dołączony strokes.py na kopii dokumentu."""
+    script = Path(__file__).resolve().parent / "assets" / "strokes.py"
+    if not script.is_file():
+        raise HumdrumError("Nie znaleziono dołączonego skryptu strokes.py.")
+
+    output = io.StringIO()
+    diagnostics = io.StringIO()
+    original_argv = sys.argv
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="spineworks-strokes-") as directory:
+            source = Path(directory) / "input.krn"
+            source.write_text(document.to_text(), encoding="utf-8")
+
+            try:
+                sys.argv = [str(script), str(source)]
+                with redirect_stdout(output), redirect_stderr(diagnostics):
+                    runpy.run_path(str(script), run_name="__main__")
+            finally:
+                sys.argv = original_argv
+    except Exception as error:
+        detail = diagnostics.getvalue().strip()
+        message = f"Skrypt strokes.py zakończył się błędem: {error}"
+        if detail:
+            message += f"\n\n{detail}"
+        raise HumdrumError(message) from error
+
+    text = output.getvalue()
+    if not text.strip():
+        raise HumdrumError("Skrypt strokes.py zwrócił pusty dokument.")
+
+    result = HumdrumDocument.from_text(text)
+    result.trailing_newline = document.trailing_newline
+    return result

@@ -23,7 +23,7 @@ version = {attr = "spineworks.__version__"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-spineworks = ["assets/*.png"]
+spineworks = ["assets/*.png", "assets/*.py"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

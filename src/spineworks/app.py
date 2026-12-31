@@ -64,6 +64,7 @@ from spineworks.filters import (
     remove_system_breaks,
     run_addic,
     run_barnum,
+    run_strokes,
 )
 from spineworks.hairpin_layouts import repair_hairpin_layouts
 from spineworks.header_templates import (
@@ -581,6 +582,18 @@ class MainWindow(QMainWindow):
         self.signature_button.setEnabled(False)
         self.signature_button.clicked.connect(self.apply_signature)
         signature_row.addWidget(self.signature_button)
+
+        self.strokes_button = QPushButton("Vertical stroke")
+        self.strokes_button.setObjectName("primaryButton")
+        self.strokes_button.setFixedWidth(220)
+        self.strokes_button.setEnabled(False)
+        self.strokes_button.setToolTip(
+            "Zamień komentarze !LO:TX:t=| na artykulację vertical stroke "
+            "i dodaj potrzebną definicję RDF."
+        )
+        self.strokes_button.clicked.connect(self.apply_strokes)
+        signature_row.addWidget(self.strokes_button)
+
         signature_row.addStretch()
         layout.addLayout(signature_row)
 
@@ -746,6 +759,7 @@ class MainWindow(QMainWindow):
         for control in (
             self.header_templates_button,
             self.signature_button,
+            self.strokes_button,
             self.save_action,
             self.save_as_action,
             self.reload_action,
@@ -1464,6 +1478,33 @@ class MainWindow(QMainWindow):
             message = "Nie znaleziono oznaczeń LO:DY wymagających zamiany."
 
         self.statusBar().showMessage(message)
+
+    def apply_strokes(self) -> None:
+        if self.document is None:
+            return
+        if not self.apply_instrument_codes(show_unchanged_status=False):
+            return
+
+        before = self.document.to_text()
+        try:
+            document = run_strokes(self.document)
+        except HumdrumError as error:
+            self._show_copyable_error(
+                "Nie można poprawić vertical stroke",
+                str(error),
+            )
+            return
+
+        if document.to_text() == before:
+            self.statusBar().showMessage("Vertical stroke — dokument nie wymagał zmian.")
+            return
+
+        self.undo_texts.append(before)
+        self.document = document
+        self.undo_action.setEnabled(True)
+        self._refresh_table()
+        self._update_window_title()
+        self.statusBar().showMessage("Poprawiono vertical stroke.")
 
     def apply_hidden_tie_repair(self) -> None:
         if self.document is None:
@@ -3299,6 +3340,7 @@ class MainWindow(QMainWindow):
         if self.document is None:
             return
         self.signature_button.setEnabled(True)
+        self.strokes_button.setEnabled(True)
         vertical_scroll = self.table.verticalScrollBar().value()
         self.field_edits_dirty = False
         self.undo_action.setEnabled(bool(self.undo_texts))

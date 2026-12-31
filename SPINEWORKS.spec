@@ -22,7 +22,10 @@ a = Analysis(
     ["src/spineworks/__main__.py"],
     pathex=["src"],
     binaries=[],
-    datas=[("src/spineworks/assets/spineworks.png", "spineworks/assets")],
+    datas=[
+        ("src/spineworks/assets/spineworks.png", "spineworks/assets"),
+        ("src/spineworks/assets/strokes.py", "spineworks/assets"),
+    ],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
