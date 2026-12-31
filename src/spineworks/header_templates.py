@@ -11,13 +11,13 @@ from spineworks.humdrum import HumdrumDocument, HumdrumError
 HEADER_ROWS = {
     "part": ("Part", "*part"),
     "staff": ("Staff", "*staff"),
+    "group": ("Grupa instrumentu IG", "*IG"),
+    "class": ("Klasa instrumentu IC", "*IC"),
+    "code": ("Kod instrumentu", "*I"),
     "name": ("Nazwa pełna", '*I"'),
     "modern_name": ("Nazwa modernowa", '*mI"'),
     "abbreviation": ("Nazwa skrócona", "*I'"),
     "modern_abbreviation": ("Skrót modernowy", "*mI'"),
-    "group": ("Grupa instrumentu IG", "*IG"),
-    "class": ("Klasa instrumentu IC", "*IC"),
-    "code": ("Kod instrumentu", "*I"),
     "transposition": ("Transpozycja", "*ITr"),
 }
 
@@ -245,17 +245,18 @@ def sort_template_header(document: HumdrumDocument) -> HumdrumDocument:
     order = (
         "part",
         "staff",
+        "group",
+        "class",
+        "code",
         "name",
         "modern_name",
         "abbreviation",
         "modern_abbreviation",
-        "group",
-        "class",
-        "code",
         "clef",
         "key_signature",
         "transposition",
     )
+
     ranks = {key: index for index, key in enumerate(order)}
     positions = _header_row_positions(document)
     ordered = sorted(positions, key=lambda entry: ranks[entry[1]])
